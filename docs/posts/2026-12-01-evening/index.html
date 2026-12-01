@@ -1,0 +1,189 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+<script>if(location.protocol==='http:')location.replace(location.href.replace(/^http:/,'https:'));</script>
+<title>Propagate the deadline, not the timeout — vishalghule.in</title>
+<meta name="description" content="Why a fresh timeout at every hop keeps your backend working on answers nobody is waiting for — and the one-budget fix that stops it.">
+<link rel="canonical" href="https://vishalghule.in/posts/2026-12-01-evening/">
+<meta property="og:title" content="Propagate the deadline, not the timeout — vishalghule.in">
+<meta property="og:description" content="Why a fresh timeout at every hop keeps your backend working on answers nobody is waiting for — and the one-budget fix that stops it.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://vishalghule.in/posts/2026-12-01-evening/">
+<meta name="twitter:card" content="summary_large_image">
+<style>:root{
+  /* Hermes dashboard tokens */
+  --bg:#041c1c;
+  --cream:#ffe6cb;
+  --accent:#34d399;
+  --radius:0.5rem;
+  --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  /* two-shade dark system: canvas, plus one step lighter for contained surfaces */
+  --surface:color-mix(in srgb,var(--cream) 4%,var(--bg));
+  --fg:var(--cream);
+  --fg-2:color-mix(in srgb,var(--cream) 72%,var(--bg));
+  --fg-3:color-mix(in srgb,var(--cream) 52%,var(--bg));
+  --border:color-mix(in srgb,var(--cream) 14%,transparent);
+  --border-strong:color-mix(in srgb,var(--cream) 26%,transparent);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{max-width:100%;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-sans);
+  font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;
+  font-feature-settings:"calt","rlig"}
+.wrap{max-width:680px;width:100%;margin:0 auto;padding:40px 22px 110px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* nav: depth from a hairline, never a shadow */
+header.site{display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+  padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:56px}
+header.site .brand{font-family:var(--font-mono);font-size:14px;font-weight:500;
+  color:var(--fg);letter-spacing:-0.2px;text-decoration:none}
+header.site .brand:hover{text-decoration:none;color:var(--fg)}
+header.site .brand b{color:var(--accent);font-weight:500}
+header.site nav{margin-left:auto;display:flex;gap:20px;font-size:14px}
+header.site nav a{color:var(--fg-2)}
+header.site nav a:hover{color:var(--accent);text-decoration:none}
+
+/* compressed, authoritative headings */
+h1{font-size:40px;line-height:1.05;letter-spacing:-1.1px;margin:0 0 16px;font-weight:600}
+h2{font-size:23px;line-height:1.2;letter-spacing:-0.5px;margin:52px 0 12px;font-weight:600}
+p{margin:0 0 17px;color:var(--fg-2)}
+.lede{font-size:18px;line-height:1.6;color:var(--fg);margin:0 0 14px}
+strong{color:var(--fg);font-weight:600}
+
+/* wide-tracked uppercase mono overline */
+.over{font-family:var(--font-mono);font-size:11px;font-weight:500;
+  text-transform:uppercase;letter-spacing:2.4px;color:var(--fg-3);
+  display:block;margin:0 0 14px}
+.meta{font-family:var(--font-mono);font-size:12.5px;color:var(--fg-3);
+  margin:0 0 44px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-block;font-family:var(--font-mono);font-size:10.5px;
+  padding:3px 10px;border-radius:9999px;border:1px solid var(--border-strong);
+  color:var(--accent);text-transform:uppercase;letter-spacing:1.6px}
+
+ul{margin:0 0 17px;padding:0;list-style:none}
+li{position:relative;padding-left:20px;margin:0 0 9px;color:var(--fg-2)}
+li::before{content:"";position:absolute;left:2px;top:11px;width:7px;height:1px;
+  background:var(--accent)}
+
+/* stat: border weight carries the emphasis */
+.stat{background:var(--surface);border:1px solid var(--border);
+  border-left:2px solid var(--accent);border-radius:var(--radius);
+  padding:22px 24px;margin:30px 0}
+.stat .n{font-size:40px;line-height:1;letter-spacing:-1.5px;color:var(--accent);
+  font-weight:600;display:block;margin-bottom:9px}
+.stat p{margin:0;color:var(--fg-2)}
+
+/* index cards */
+.card{display:block;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:20px 22px;margin:0 0 12px;color:inherit}
+.card:hover{border-color:color-mix(in srgb,var(--accent) 50%,transparent);
+  text-decoration:none}
+.card h3{margin:8px 0 7px;font-size:19px;line-height:1.25;letter-spacing:-0.4px;
+  font-weight:600;color:var(--fg)}
+.card p{margin:0;color:var(--fg-3);font-size:14.5px;line-height:1.55}
+
+/* slides demoted: a record of what shipped, not the article itself */
+.asposted{margin:60px 0 0;padding-top:26px;border-top:1px solid var(--border)}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));
+  gap:8px;margin-top:16px}
+.strip img{width:100%;aspect-ratio:1080/1350;object-fit:cover;display:block;
+  border-radius:4px;border:1px solid var(--border);background:var(--surface);
+  opacity:.72;transition:opacity .15s}
+.strip img:hover{opacity:1}
+
+/* long-form article typography */
+article h2{margin:46px 0 14px}
+article h3{font-size:18px;line-height:1.3;letter-spacing:-0.3px;margin:32px 0 10px;
+  font-weight:600;color:var(--fg)}
+article p{margin:0 0 19px}
+article hr{border:0;border-top:1px solid var(--border);margin:44px 0}
+article code{font-family:var(--font-mono);font-size:13.5px;background:var(--surface);
+  border:1px solid var(--border);border-radius:4px;padding:1px 5px;color:var(--fg)}
+article blockquote{margin:26px 0;padding:14px 20px;background:var(--surface);
+  border-left:2px solid var(--accent);border-radius:0 var(--radius) var(--radius) 0;
+  color:var(--fg-2)}
+article blockquote p{margin:0}
+article table{width:100%;border-collapse:collapse;margin:26px 0;font-size:14.5px}
+article th{text-align:left;font-family:var(--font-mono);font-size:11px;font-weight:500;
+  text-transform:uppercase;letter-spacing:1.6px;color:var(--fg-3);
+  padding:0 14px 10px 0;border-bottom:1px solid var(--border-strong);vertical-align:bottom}
+article td{padding:13px 14px 13px 0;border-bottom:1px solid var(--border);
+  color:var(--fg-2);vertical-align:top;line-height:1.55}
+article tr:last-child td{border-bottom:0}
+article th:last-child,article td:last-child{padding-right:0}
+.sources{margin:52px 0 0;padding-top:24px;border-top:1px solid var(--border)}
+.sources ol{margin:0;padding-left:20px;color:var(--fg-3);font-size:14px;line-height:1.75}
+.sources li{padding-left:4px;margin:0 0 7px}
+.sources li::before{display:none}
+.tags{margin-top:30px;font-family:var(--font-mono);font-size:12px;
+  color:var(--fg-3);word-spacing:.3em;line-height:1.9}
+footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--border);
+  color:var(--fg-3);font-size:13.5px;display:flex;gap:18px;flex-wrap:wrap}
+
+/* homepage profile: person first, posts after the hairline */
+.profile{margin:0 0 56px;padding-bottom:52px;border-bottom:1px solid var(--border)}
+.profile h2{margin:36px 0 14px}
+.who{font-family:var(--font-mono);font-size:12.5px;color:var(--fg-3);
+  margin:2px 0 22px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.scale{font-family:var(--font-mono);font-size:12.5px;color:var(--fg-2);margin:0 0 8px}
+.roles{list-style:none;padding:0;margin:0 0 8px;min-width:0}
+.roles li{position:relative;padding:13px 0 13px 0;margin:0;
+  border-bottom:1px solid var(--border);display:grid;
+  grid-template-columns:minmax(0,1fr) auto;gap:2px 18px}
+.roles li::before{display:none}
+.roles li:last-child{border-bottom:0}
+.roles strong{color:var(--fg);font-weight:600;grid-column:1}
+.roles em{color:var(--fg-3);font-style:normal;font-size:14.5px;grid-column:1}
+.roles time{font-family:var(--font-mono);font-size:12px;color:var(--fg-3);
+  grid-column:2;grid-row:1 / span 2;align-self:center;white-space:nowrap}
+.edu{color:var(--fg-3);font-size:14.5px;margin:18px 0 0}
+h2.log{margin:0 0 12px}
+@media(max-width:520px){
+  h1{font-size:31px;letter-spacing:-0.8px}
+  .wrap{padding-top:28px;overflow-wrap:anywhere}
+  .roles li{grid-template-columns:1fr;gap:2px}
+  .roles time{grid-column:1;grid-row:auto;white-space:normal;margin-top:2px}
+}
+</style></head><body><div class="wrap">
+<header class="site"><a class="brand" href="/">vishalghule<b>.in</b></a></header>
+<span class="over">AGENT RELIABILITY / 01 DEC 2026</span>
+<h1>Propagate the deadline, not the timeout</h1>
+<p class="lede">Why a fresh timeout at every hop keeps your backend working on answers nobody is waiting for — and the one-budget fix that stops it.</p>
+<div class="meta"><span class="pill">analysis</span><span>2026-12-01</span><span>·</span><span>6 min read</span><span>·</span><a href="https://www.instagram.com/p/DgaJ0LjCfmw/">on Instagram</a></div>
+<article><h2>The failure nobody sees in the logs</h2>
+<p>A request comes in with a two-second patience. Your service authenticates, reads a cache, then calls a downstream API, which calls another, which queries a database. Each of those calls was written by a different person on a different day, and each one set its own timeout: &quot;wait two seconds for this call.&quot; Individually, every timeout is reasonable. Together, they are a lie.</p>
+<p>Because a timeout is a <em>duration</em> — a fresh clock started the moment each call begins — no hop in that chain knows how much of the original caller&#x27;s patience has already been spent. The caller gave up at two seconds. The database call, three hops deep, is still cheerfully waiting its own full two seconds for a result that will be thrown away the instant it arrives. The work completes. It just completes for an audience that left.</p>
+<p>Google&#x27;s SRE book names this directly, in the chapter on cascading failures:</p>
+<blockquote>A common theme in many cascading outages is that servers spend resources handling requests that will exceed their deadlines on the client. As a result, resources are spent while no progress is made: you don&#x27;t get credit for late assignments with RPCs.</blockquote>
+<p>That last line is the whole technique in one sentence. A late answer scores zero. But producing it was not free — it held a thread, a connection, some CPU, a slot in a queue. Under normal load you never notice. Under load, that wasted work is the feedback loop that turns a slow service into a dead one: slow responses make clients retry, retries add load, added load makes everything slower, and every one of those doomed requests is still being served to completion by a backend that should have given up.</p>
+<h2>Timeout versus deadline</h2>
+<p>The fix starts with a distinction that sounds pedantic until it isn&#x27;t.</p>
+<ul><li>A <strong>timeout</strong> is relative: &quot;this call may take 500ms.&quot; Every call that sets one starts a new clock.</li><li>A <strong>deadline</strong> is absolute: &quot;this work is worthless after 12:00:07.250.&quot; There is exactly one of them for the whole request.</li></ul>
+<p>When each hop owns a timeout, the budget <em>resets</em> at every boundary. When the request owns a deadline, the budget <em>shrinks</em> automatically: every hop computes <code>remaining = deadline - now</code>, and no hop can ever grant more time than the original caller actually has left. That is the entire idea behind <strong>deadline propagation</strong> — set the deadline once, at the edge, and carry it down the call tree so every layer measures itself against the same fixed endpoint.</p>
+<p>Google&#x27;s own example, from the same chapter:</p>
+<blockquote>If server A selects a 30-second deadline, and processes the request for 7 seconds before sending an RPC to server B, the RPC from A to B will have a 23-second deadline. If server B takes 4 seconds to handle the request and sends an RPC to server C, the RPC from B to C will have a 19-second deadline, and so on.</blockquote>
+<p>And the counter-example, which is the bug this prevents: A sends to B with a 10-second deadline; B spends 8 seconds, then calls C with a hardcoded 20-second timeout instead of the 2 seconds it actually had left. C pulls the request off its queue after 5 seconds and settles in to work, believing it has 15 seconds to spare — while the original request died 3 seconds ago. C is doing real work for a dead request. That is the shape of nearly every &quot;why is this backend pegged during an incident&quot; postmortem.</p>
+<h2>How to send a deadline across a network</h2>
+<p>You might think you propagate a deadline by shipping the absolute timestamp downstream. Don&#x27;t. The two machines&#x27; clocks don&#x27;t agree, and if the receiver&#x27;s clock runs 200ms behind yours, it believes it has 200ms more time than it does.</p>
+<p>gRPC solves this in its official design, and it&#x27;s worth copying even if you never touch gRPC: it sends the <em>remaining duration</em> on the wire, in a <code>grpc-timeout</code> header, not the absolute time. The receiver adds that duration to its own local clock to reconstruct a local deadline. Only a duration crosses the network, so clock skew between hosts drops out entirely. From the gRPC docs:</p>
+<blockquote>gRPC converts the deadline to a timeout from which the already elapsed time is deducted. This shields your system from any clock skew issues.</blockquote>
+<p>One honest caveat: the duration on the wire does <strong>not</strong> account for network transit or time spent waiting in the receiver&#x27;s own queue. So the local deadline a downstream service reconstructs is always slightly optimistic. Subtract a small safety margin for the return trip and your own post-call processing before you decide whether a downstream call is even worth starting.</p>
+<h2>The agent-specific version of this bug</h2>
+<p>If you build agents, you already have this problem, only worse — because agents fan out harder than anything. One user turn becomes a planner call, three tool calls, a summariser call, maybe a retry or two. Each of those is an SDK call with its own default timeout, frequently something generous like 60 or 120 seconds, because &quot;the model is slow sometimes.&quot;</p>
+<p>Do the arithmetic. Five sequential calls at 120 seconds each is a ten-minute ceiling on a turn the user abandoned when they closed the tab at the 30-second mark. Nobody threaded a budget through the run, so the run has no idea the user is gone. It will finish, log &quot;done,&quot; and bill you for every token.</p>
+<p>Two rules fix the agent case specifically:</p>
+<ul><li><strong>Thread one budget through the whole run.</strong> Decide the turn&#x27;s total patience once, at the top, and subtract elapsed time before every model or tool call. If what remains is less than the call could plausibly need, stop now and return a partial or a failure — don&#x27;t start work you can&#x27;t deliver.</li><li><strong>Retries spend the remaining budget, not a fresh one.</strong> A retry inside a deadline is not a new request; it is the same request, later. Give each attempt the time that&#x27;s left, and when too little remains to do anything useful, stop retrying. A retry loop with a fresh timeout per attempt is how a 2-second budget becomes a 20-second hang.</li></ul>
+<h2>The checklist</h2>
+<p>Keep this one. It is the whole technique on an index card:</p>
+<table><thead><tr><th>Rule</th><th>Why</th></tr></thead><tbody><tr><td>Set ONE budget at the edge</td><td>A single deadline for the whole request tree, not a timeout per hop</td></tr><tr><td>Pass <code>remaining = deadline - now</code> to each call</td><td>The budget shrinks automatically; no hop grants more than the caller has</td></tr><tr><td>Send the remaining duration, not a timestamp</td><td>Dodges clock skew between hosts</td></tr><tr><td>Check before you call</td><td><code>remaining &lt;= cost</code>? Fail fast; don&#x27;t start doomed work</td></tr><tr><td>Subtract a safety margin</td><td>Transit and queue time aren&#x27;t on the wire; the downstream budget is optimistic</td></tr><tr><td>Retries spend the same budget</td><td>A retry is the same request, later — not a new clock</td></tr><tr><td>No caller deadline? Apply a default</td><td>Never run unbounded; an infinite deadline is a resource leak waiting for a restart</td></tr></tbody></table>
+<h2>Where it doesn&#x27;t apply</h2>
+<p>Deadline propagation is for <em>synchronous</em> call chains where someone is waiting for the answer. It is the wrong tool for genuinely asynchronous work — a background job, a queue consumer, an event handler — where there is no caller holding the line and no patience to run out. Those need their own lifecycle and cancellation story, not an inherited deadline. And propagation only helps if hops actually <em>honour</em> cancellation: gRPC cancels the server-side RPC when a deadline expires, but your handler&#x27;s database query, goroutine or subprocess keeps running unless it observes that cancellation and stops. Propagating the deadline is half the job. Acting on it is the other half.</p></article>
+<div class="sources"><span class="over">Sources</span><ol><li><a href="https://sre.google/sre-book/addressing-cascading-failures">Google, &quot;Addressing Cascading Failures,&quot; Site Reliability Engineering (O&#x27;Reilly), Ch. 22 — &quot;Missing deadlines&quot; and &quot;Deadline propagation&quot;</a></li><li><a href="https://grpc.io/docs/guides/deadlines">gRPC Authors, &quot;Deadlines,&quot; gRPC official documentation</a></li></ol></div>
+<div class="asposted"><span class="over">As posted</span><div class="strip"><img src="/media/2026-12-01-evening/01.jpg" loading="lazy" alt="Carousel slide 1 of 6: Propagate the deadline, not the timeout"><img src="/media/2026-12-01-evening/02.jpg" loading="lazy" alt="Carousel slide 2 of 6: Propagate the deadline, not the timeout"><img src="/media/2026-12-01-evening/03.jpg" loading="lazy" alt="Carousel slide 3 of 6: Propagate the deadline, not the timeout"><img src="/media/2026-12-01-evening/04.jpg" loading="lazy" alt="Carousel slide 4 of 6: Propagate the deadline, not the timeout"><img src="/media/2026-12-01-evening/05.jpg" loading="lazy" alt="Carousel slide 5 of 6: Propagate the deadline, not the timeout"><img src="/media/2026-12-01-evening/06.jpg" loading="lazy" alt="Carousel slide 6 of 6: Propagate the deadline, not the timeout"></div></div>
+<p class="tags">#aiautomation #aiagents #automation #artificialintelligence #aitools #buildinpublic #nocode #productivity #techtok #softwareengineering #startups #devtools</p>
+<footer><a href="https://instagram.com/vishu_builds">Instagram</a></footer>
+</div></body></html>
